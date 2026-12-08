@@ -11,8 +11,9 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000",
-	"https://job-import-system-amber.vercel.app" ],
+    allow_origins=[
+	"http://localhost:3000",
+	"https://jobimportsystem-pi.vercel.app" ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
