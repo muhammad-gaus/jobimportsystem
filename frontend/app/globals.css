@@ -1,0 +1,185 @@
+@import "tailwindcss";
+
+/* ── Dark mode: activate on .dark class, not OS preference ── */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ── Design tokens ── */
+:root {
+  --dot-color: #e2e8f0;
+  --sidebar-w: 224px;
+  --sidebar-collapsed-w: 60px;
+  --radius-card: 14px;
+  --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.04);
+  --shadow-card-hover: 0 8px 24px -4px rgb(0 0 0 / 0.10), 0 2px 8px -2px rgb(0 0 0 / 0.06);
+}
+
+.dark {
+  --dot-color: #1e293b;
+  --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.3), 0 1px 2px -1px rgb(0 0 0 / 0.2);
+  --shadow-card-hover: 0 8px 24px -4px rgb(0 0 0 / 0.4), 0 2px 8px -2px rgb(0 0 0 / 0.3);
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+/* ── Base ── */
+*, *::before, *::after { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* ── Custom scrollbar ── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 99px;
+}
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+.dark ::-webkit-scrollbar-thumb { background: #334155; }
+.dark ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+/* ── Selection ── */
+::selection { background: #bfdbfe; color: #1e3a5f; }
+.dark ::selection { background: #1d4ed8; color: #fff; }
+
+/* ── Page fade-in ── */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.page-fade { animation: fadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* ── Shimmer skeleton ── */
+@keyframes shimmer {
+  0%   { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 800px 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+  border-radius: 8px;
+}
+.dark .skeleton {
+  background: linear-gradient(90deg, #1e293b 25%, #273548 50%, #1e293b 75%);
+  background-size: 800px 100%;
+}
+
+/* ── Card ── */
+.card {
+  border-radius: var(--radius-card);
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  box-shadow: var(--shadow-card);
+  @variant dark {
+    border-color: #1e293b;
+    background: #0f172a;
+  }
+}
+
+.card-hover {
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card-hover);
+}
+
+/* ── Breadcrumb ── */
+.breadcrumb {
+  @apply inline-flex items-center gap-1.5 text-xs font-medium tracking-wide text-slate-400 uppercase;
+}
+
+/* ── Section label ── */
+.section-label {
+  @apply text-[11px] font-bold uppercase tracking-widest text-slate-400;
+  @variant dark { @apply text-slate-500; }
+}
+
+/* ── Badge base ── */
+.badge {
+  @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold leading-none;
+}
+
+.badge-green {
+  @apply bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200;
+  @variant dark { @apply bg-emerald-950/60 text-emerald-400 ring-emerald-800; }
+}
+.badge-amber {
+  @apply bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200;
+  @variant dark { @apply bg-amber-950/60 text-amber-400 ring-amber-800; }
+}
+.badge-red {
+  @apply bg-red-50 text-red-700 ring-1 ring-inset ring-red-200;
+  @variant dark { @apply bg-red-950/60 text-red-400 ring-red-900; }
+}
+.badge-blue {
+  @apply bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-200;
+  @variant dark { @apply bg-blue-950/60 text-blue-400 ring-blue-800; }
+}
+.badge-violet {
+  @apply bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-200;
+  @variant dark { @apply bg-violet-950/60 text-violet-400 ring-violet-800; }
+}
+.badge-slate {
+  @apply bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200;
+  @variant dark { @apply bg-slate-800 text-slate-300 ring-slate-700; }
+}
+
+/* ── Data table ── */
+.data-table {
+  @apply w-full text-left text-sm border-collapse;
+}
+.data-table thead tr {
+  @apply border-b border-slate-100 bg-slate-50/80;
+  @variant dark { @apply border-slate-800 bg-slate-900/60; }
+}
+.data-table thead th {
+  @apply px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-400 whitespace-nowrap;
+  @variant dark { @apply text-slate-500; }
+}
+.data-table tbody tr {
+  @apply border-b border-slate-50 transition-colors duration-100 last:border-0;
+  @variant dark { @apply border-slate-800/60; }
+}
+.data-table tbody tr:hover {
+  @apply bg-blue-50/40;
+  @variant dark { @apply bg-slate-800/50; }
+}
+.data-table tbody td {
+  @apply px-4 py-3.5 text-slate-700 align-middle;
+  @variant dark { @apply text-slate-300; }
+}
+
+/* ── Input ── */
+.input {
+  @apply w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-800 placeholder-slate-400 outline-none transition-all duration-150;
+  @apply focus:border-blue-400 focus:ring-3 focus:ring-blue-100;
+  @variant dark {
+    @apply border-slate-700 bg-slate-900 text-slate-100 placeholder-slate-500;
+    @apply focus:border-blue-500 focus:ring-blue-900/40;
+  }
+}
+
+/* ── Outline button ── */
+.btn-outline {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 transition-all duration-150;
+  @apply hover:border-slate-300 hover:bg-slate-50 hover:text-slate-800;
+  @apply focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400;
+  @apply disabled:cursor-not-allowed disabled:opacity-40;
+  @variant dark {
+    @apply border-slate-700 bg-slate-900 text-slate-400;
+    @apply hover:border-slate-600 hover:bg-slate-800 hover:text-slate-200;
+  }
+}
+
+

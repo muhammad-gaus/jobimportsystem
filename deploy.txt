@@ -1,0 +1,310 @@
+====================================================================
+  JOB IMPORT SYSTEM - STEP-BY-STEP DEPLOYMENT GUIDE
+====================================================================
+
+PROJECT OVERVIEW
+----------------
+Full-stack job ingestion and monitoring application.
+  - Frontend  : Next.js 16 + React 19 + TypeScript + Tailwind CSS
+  - Backend   : Python FastAPI + Celery + Celery Beat
+  - Database  : MongoDB
+  - Broker    : Redis
+  - Infra     : Docker Compose (local) / Vercel + Render + MongoDB Atlas + Upstash Redis + AWS EC2 (cloud)
+
+====================================================================
+PART 1 — LOCAL DEPLOYMENT
+====================================================================
+
+PREREQUISITES
+-------------
+  - Python 3.12
+  - Node.js (LTS) and npm
+  - Docker Desktop (running)
+  - Git
+
+--------------------------------------------------------------------
+STEP 1 — Clone the repository
+--------------------------------------------------------------------
+  git clone <your-repo-url>
+  cd importsystem
+
+--------------------------------------------------------------------
+STEP 2 — Create the environment file
+--------------------------------------------------------------------
+  Copy .env.example to .env in the project root (next to docker-compose.yml):
+
+    cp .env.example .env        (Linux/macOS)
+    copy .env.example .env      (Windows)
+
+  Edit .env and set:
+    MONGODB_URL=mongodb://localhost:27017
+    REDIS_URL=redis://localhost:6380/0
+
+  NOTE: Never commit .env to version control.
+
+--------------------------------------------------------------------
+STEP 3 — Start MongoDB and Redis with Docker Compose
+--------------------------------------------------------------------
+  From the project root:
+
+    docker compose up -d
+    docker compose ps
+
+  Expected: both "jobimport-mongodb" and "jobimport-redis" show as running.
+    - MongoDB is available on host port 27017
+    - Redis is available on host port 6380 (maps to container port 6379)
+
+--------------------------------------------------------------------
+STEP 4 — Set up the Python virtual environment and install dependencies
+--------------------------------------------------------------------
+  Open a terminal and navigate to the backend folder:
+
+    cd backend
+
+  Create and activate the virtual environment:
+
+    Windows:
+      python -m venv .venv
+      .\.venv\Scripts\Activate.ps1
+
+    Linux/macOS:
+      python -m venv .venv
+      source .venv/bin/activate
+
+  Install dependencies:
+
+    pip install -r requirements.txt
+
+--------------------------------------------------------------------
+STEP 5 — Start the FastAPI backend
+--------------------------------------------------------------------
+  From the backend folder with the virtual environment activated:
+
+    python -m uvicorn app.main:app --reload
+
+  The API will be available at:
+    http://127.0.0.1:8000
+    http://127.0.0.1:8000/docs   (Swagger UI)
+
+--------------------------------------------------------------------
+STEP 6 — Start the Celery worker
+--------------------------------------------------------------------
+  Open a NEW terminal, navigate to the backend folder, activate the venv:
+
+    cd backend
+    .\.venv\Scripts\Activate.ps1   (Windows)
+    source .venv/bin/activate       (Linux/macOS)
+
+  Start the worker:
+
+    celery -A app.celery_app:celery_app worker --loglevel=info --pool=solo
+
+  Wait until the terminal shows the worker is ready and connected to Redis.
+
+--------------------------------------------------------------------
+STEP 7 — Start Celery Beat (scheduled imports)
+--------------------------------------------------------------------
+  Open another NEW terminal, navigate to the backend folder, activate the venv:
+
+    cd backend
+    .\.venv\Scripts\Activate.ps1   (Windows)
+    source .venv/bin/activate       (Linux/macOS)
+
+  Start the scheduler:
+
+    celery -A app.celery_app:celery_app beat --loglevel=info
+
+  Celery Beat will trigger an import at the top of every hour automatically.
+
+--------------------------------------------------------------------
+STEP 8 — Install frontend dependencies and start the dev server
+--------------------------------------------------------------------
+  Open another NEW terminal and navigate to the frontend folder:
+
+    cd frontend
+    npm install
+    npm run dev
+
+  The dashboard will be available at:
+    http://localhost:3000
+
+--------------------------------------------------------------------
+STEP 9 — Verify the local deployment
+--------------------------------------------------------------------
+  1. Open http://127.0.0.1:8000/docs — Swagger UI should load.
+  2. Open http://localhost:3000 — Dashboard should load.
+  3. In Swagger, call POST /api/import-history/run to trigger a manual import.
+  4. Watch the Celery worker terminal for task execution logs.
+  5. Refresh the dashboard to see import results.
+
+--------------------------------------------------------------------
+STEP 10 — Run backend tests (optional but recommended)
+--------------------------------------------------------------------
+  From the backend folder with the venv activated:
+
+    pytest
+
+  All 8 tests should pass.
+
+--------------------------------------------------------------------
+STEP 11 — Run frontend lint and production build check (optional)
+--------------------------------------------------------------------
+  From the frontend folder:
+
+    npm run lint
+    npm run build
+
+  Both should complete without errors.
+
+====================================================================
+PART 2 — CLOUD DEPLOYMENT
+====================================================================
+
+Cloud stack used in production:
+  - Frontend  : Vercel
+  - Backend   : Render (FastAPI)
+  - Database  : MongoDB Atlas
+  - Broker    : Upstash Redis (TLS)
+  - Workers   : AWS EC2 Ubuntu (Celery Worker + Beat)
+
+--------------------------------------------------------------------
+STEP 1 — Set up MongoDB Atlas
+--------------------------------------------------------------------
+  1. Create a free cluster at https://cloud.mongodb.com
+  2. Create a database user with read/write access.
+  3. Whitelist your IP addresses (or 0.0.0.0/0 for open access).
+  4. Copy the connection string:
+       mongodb+srv://<user>:<password>@<cluster>.mongodb.net/<dbname>?retryWrites=true&w=majority
+  5. Save this as MONGODB_URL for use in the next steps.
+
+--------------------------------------------------------------------
+STEP 2 — Set up Upstash Redis
+--------------------------------------------------------------------
+  1. Create a free Redis database at https://upstash.com
+  2. Copy the TLS connection string (starts with rediss://).
+  3. Save this as REDIS_URL for use in the next steps.
+
+--------------------------------------------------------------------
+STEP 3 — Deploy the backend to Render
+--------------------------------------------------------------------
+  1. Push the project to a GitHub repository.
+  2. Go to https://render.com and create a new Web Service.
+  3. Connect your GitHub repository.
+  4. Configure the service:
+       - Root directory : backend
+       - Runtime        : Python 3
+       - Build command  : pip install -r requirements.txt
+       - Start command  : uvicorn app.main:app --host 0.0.0.0 --port $PORT
+  5. Add environment variables in the Render dashboard:
+       MONGODB_URL = <your MongoDB Atlas connection string>
+       REDIS_URL   = <your Upstash Redis TLS URL>
+  6. Deploy. Note the public URL (e.g., https://jobimportsystem.onrender.com).
+
+--------------------------------------------------------------------
+STEP 4 — Update CORS in the backend
+--------------------------------------------------------------------
+  In backend/app/main.py, ensure the Vercel frontend URL is listed in
+  allow_origins:
+
+    allow_origins=[
+        "http://localhost:3000",
+        "https://<your-vercel-app>.vercel.app"
+    ]
+
+  Commit and push — Render will redeploy automatically.
+
+--------------------------------------------------------------------
+STEP 5 — Deploy the frontend to Vercel
+--------------------------------------------------------------------
+  1. Go to https://vercel.com and import your GitHub repository.
+  2. Set the root directory to: frontend
+  3. Add the environment variable:
+       NEXT_PUBLIC_API_URL = https://<your-render-backend-url>
+     OR update frontend/app/lib/config.ts to point to the Render URL:
+       export const API_URL = "https://<your-render-backend-url>";
+  4. Deploy. Note the public URL (e.g., https://<app>.vercel.app).
+
+--------------------------------------------------------------------
+STEP 6 — Set up AWS EC2 for Celery Worker and Beat
+--------------------------------------------------------------------
+  1. Launch an Ubuntu EC2 instance (t2.micro or larger).
+  2. Open inbound SSH (port 22) in the security group.
+  3. SSH into the instance:
+       ssh -i <key.pem> ubuntu@<ec2-public-ip>
+  4. Install Python and Git:
+       sudo apt update && sudo apt install -y python3 python3-pip python3-venv git
+  5. Clone the repository:
+       git clone <your-repo-url>
+       cd importsystem/backend
+  6. Create and activate the virtual environment:
+       python3 -m venv .venv
+       source .venv/bin/activate
+       pip install -r requirements.txt
+  7. Create a .env file in the project root with:
+       MONGODB_URL=<your MongoDB Atlas connection string>
+       REDIS_URL=<your Upstash Redis TLS URL>
+  8. Start the Celery worker (use nohup or a systemd service to keep it running):
+       nohup celery -A app.celery_app:celery_app worker --loglevel=info &
+  9. Start Celery Beat:
+       nohup celery -A app.celery_app:celery_app beat --loglevel=info &
+
+  TLS NOTE: The celery_app.py already handles rediss:// URLs with
+  ssl_cert_reqs=CERT_REQUIRED. No extra SSL configuration is needed.
+
+--------------------------------------------------------------------
+STEP 7 — Verify the cloud deployment
+--------------------------------------------------------------------
+  1. Open https://<your-render-backend-url>/docs — Swagger UI should load.
+  2. Open https://<your-vercel-app>.vercel.app — Dashboard should load.
+  3. In Swagger, call POST /api/import-history/run to trigger a manual import.
+  4. Check EC2 Celery worker logs for task execution.
+  5. Refresh the dashboard to confirm import results appear.
+
+====================================================================
+QUICK REFERENCE — USEFUL COMMANDS
+====================================================================
+
+Docker (run from project root):
+  docker compose up -d
+  docker compose ps
+  docker compose down
+
+Backend (run from backend/ with venv activated):
+  python -m uvicorn app.main:app --reload
+  celery -A app.celery_app:celery_app worker --loglevel=info --pool=solo
+  celery -A app.celery_app:celery_app beat --loglevel=info
+  pytest
+
+Frontend (run from frontend/):
+  npm install
+  npm run dev
+  npm run build
+  npm run lint
+
+====================================================================
+API ENDPOINTS
+====================================================================
+  GET  /api/jobs/                          List stored jobs
+  GET  /api/import-history/               List import history
+  POST /api/import-history/run            Trigger a background import
+  GET  /api/import-history/status/{id}    Check Celery task status
+  GET  /api/import-history/errors         List failed records
+
+====================================================================
+MONGODB COLLECTIONS
+====================================================================
+  jobs           Imported job listings
+  import_logs    Import run history (status, counts, timestamps)
+  import_errors  Individual failed records and error details
+
+====================================================================
+FRONTEND PAGES
+====================================================================
+  /                Dashboard — summary metrics and recent imports
+  /jobs            All Jobs — search and pagination
+  /import-history  Import History — previous runs and results
+  /failed-records  Failed Records — validation and processing errors
+
+====================================================================
+END OF DEPLOYMENT GUIDE
+====================================================================

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<jobs>
+    <job>
+        <id>JOB001</id>
+        <title>Python Developer</title>
+        <company>ABC Technologies</company>
+        <location>Mumbai</location>
+        <description>Python and FastAPI developer required</description>
+        <url>https://example.com/jobs/001</url>
+    </job>
+
+    <job>
+        <id>JOB002</id>
+        <title>Data Analyst</title>
+        <company>XYZ Solutions</company>
+        <location>Pune</location>
+        <description>Experience with SQL and Python</description>
+        <url>https://example.com/jobs/002</url>
+    </job>
+</jobs>
