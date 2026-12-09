@@ -1,304 +1,404 @@
 # Job Import System
 
-A full-stack job ingestion and monitoring application that collects job listings from Jobicy RSS/XML feeds, validates and stores them in MongoDB, and displays import activity through a Next.js dashboard.
+A full-stack application that automatically fetches remote job listings from the Jobicy RSS feed, stores them in MongoDB, and presents them through a real-time monitoring dashboard.
 
-> **Project status:** Portfolio-ready trial project. The core import pipeline and frontend dashboard have been implemented, locally tested, and deployed. The project is intended as a focused portfolio demonstration rather than a hardened commercial production system.
+See [docs/architecture.md](docs/architecture.md) for a detailed technical breakdown.
 
-## Features
+---
 
-### Backend
-- Fetches job listings from multiple configured Jobicy RSS/XML feeds.
-- Parses XML and maps feed data into the application's job model.
-- Removes duplicate job IDs within each import batch.
-- Validates records using Pydantic.
-- Inserts new jobs and updates existing jobs using `external_id`.
-- Runs imports asynchronously using Celery and Redis.
-- Uses Celery Beat for scheduled hourly imports.
-- Stores jobs, import history, and individual failed-record details in MongoDB.
-- Reports feed and validation errors through import status and error records.
+## Key Features
 
-### Frontend
-- Dashboard with total, new, updated, and failed job metrics.
-- All Jobs page with search and client-side pagination.
-- Import History page.
-- Failed Records page.
-- Navigation between dashboard sections.
+- Automated hourly job imports via Celery Beat
+- Manual import trigger through the REST API
+- Duplicate detection using a unique index on `external_id`
+- Per-run import logs tracking fetched, new, updated, and failed counts
+- Failed-record capture with full error details
+- Next.js dashboard with dark mode, search, pagination, and table/card views
+- Live import status polling via Celery task IDs
 
-## Live Deployment
+---
 
-- **Frontend dashboard:** https://job-import-system-amber.vercel.app
-- **Backend API:** https://jobimportsystem.onrender.com
-- **API documentation (Swagger):** https://jobimportsystem.onrender.com/docs
+## Technology Stack
 
-The production application uses Vercel for the frontend, Render for the FastAPI API, MongoDB Atlas for persistent storage, Upstash Redis as the Celery broker/result backend, and AWS EC2 Ubuntu to run Celery Worker and Beat.
-
-For detailed cloud deployment instructions, troubleshooting records, operational procedures, monitoring, and recovery steps, see **[Deployment Documentation](docs/deployment/README.md)**.
-
-## Architecture
-
-```mermaid
-flowchart TD
-    A[Jobicy RSS/XML Feeds] --> B[Celery Worker]
-    B --> C[XML Parser]
-    C --> D[Duplicate Removal]
-    D --> E[Pydantic Validation]
-    E --> F[Job Import Processor]
-    F --> G[(MongoDB: jobs)]
-    F --> H[(MongoDB: import_logs)]
-    F --> I[(MongoDB: import_errors)]
-
-    J[Next.js Dashboard] --> K[FastAPI]
-    K --> L[Redis Broker]
-    L --> B
-    M[Celery Beat] --> L
-```
-
-### Main components
-
-| Component | Responsibility |
+| Layer | Technology |
 |---|---|
-| Next.js | Frontend dashboard |
-| FastAPI | REST API |
-| Celery | Background import processing |
-| Celery Beat | Schedules periodic import tasks |
-| Redis | Celery broker and result backend |
-| MongoDB | Stores jobs, import history, and failed records |
-| Pydantic | Validates incoming job data |
-| Jobicy feeds | External job listing source |
+| Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS 4 |
+| Backend | Python 3.12, FastAPI 0.162, Uvicorn |
+| Task queue | Celery 5.6, Celery Beat |
+| Message broker / result backend | Redis 7 (local) / Upstash Redis TLS (cloud) |
+| Database | MongoDB 8 (local) / MongoDB Atlas (cloud) |
+| Local infra | Docker Compose |
+| Cloud hosting | Vercel (frontend), Render (backend API), AWS EC2 (Celery workers) |
 
-## Technology stack
+---
 
-- **Backend:** Python, FastAPI, Pydantic
-- **Background processing:** Celery, Celery Beat, Redis
-- **Database:** MongoDB, PyMongo
-- **Feed processing:** Requests, ElementTree, RSS/XML
-- **Frontend:** Next.js, React, TypeScript
-- **Infrastructure / local services:** Docker Compose
-- **Testing:** pytest, frontend lint and production build
-- **Cloud deployment:** Vercel, Render, MongoDB Atlas, Upstash Redis, AWS EC2
+## Project Structure
 
-## Project structure
-
-```text
-JobImportSystem/
+```
+importsystem-cloud/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py
-│   │   ├── config.py
-│   │   ├── database.py
-│   │   ├── celery_app.py
-│   │   ├── models/
-│   │   ├── routes/
-│   │   ├── services/
-│   │   └── tasks/
-│   ├── tests/
-│   ├── .env.example
+│   │   ├── models/          # Pydantic models: Job, ImportLog
+│   │   ├── routes/          # FastAPI routers: job_routes, import_routes
+│   │   ├── services/        # Business logic: xml_parser, import_processor,
+│   │   │                    #   import_service, job_service
+│   │   ├── tasks/           # Celery task: import_jobs_task
+│   │   ├── celery_app.py    # Celery + Beat schedule configuration
+│   │   ├── config.py        # Env var loading, Jobicy feed URLs
+│   │   ├── database.py      # MongoDB client, unique index setup
+│   │   └── main.py          # FastAPI app, CORS, router registration
+│   ├── tests/               # Automated pytest tests (8 tests)
+│   ├── test_failed_record_db.py  # Manual DB smoke test script
+│   ├── test_jobicy.py            # Manual feed inspection script
 │   └── requirements.txt
 ├── frontend/
 │   ├── app/
-│   ├── public/
+│   │   ├── components/      # AppShell, Sidebar, StatusBadge, etc.
+│   │   ├── lib/             # config.ts, types.ts, useFetch.ts
+│   │   ├── jobs/            # /jobs page
+│   │   ├── import-history/  # /import-history page
+│   │   ├── failed-records/  # /failed-records page
+│   │   └── page.tsx         # Dashboard (/)
 │   ├── package.json
-│   └── README.md
+│   └── next.config.ts
 ├── docs/
-│   └── deployment/
-│       ├── README.md
-│       ├── 01-deployment-architecture-and-prerequisites.md
-│       ├── 02-error-log-and-solutions.md
-│       ├── 03-sop-backend-render-and-environment.md
-│       ├── 04-sop-frontend-vercel-and-cors.md
-│       ├── 05-sop-ec2-celery-and-redis-tls.md
-│       ├── 06-sop-github-deploy-key-and-git.md
-│       └── 07-validation-monitoring-and-recovery.md
+│   └── architecture.md
+├── .env.example
 ├── docker-compose.yml
-├── .gitignore
-└── README.md
+└── deploy.txt
 ```
 
-## Requirements
+---
+
+## Prerequisites
 
 - Python 3.12
-- Node.js and npm
-- Docker Desktop
+- Node.js LTS and npm
+- Docker Desktop (for local MongoDB and Redis)
 - Git
-- Internet access to fetch the external Jobicy feeds
 
-## Local setup
+---
 
-The commands below assume the project is located at:
+## Local Setup
 
-```powershell
-C:\newfolder\JobImportSystem
+### 1. Clone the repository
+
+```bash
+git clone <your-repo-url>
+cd importsystem-cloud
 ```
 
-### 1. Configure environment variables
+### 2. Create the environment file
 
-Create a `.env` file in the project root, next to `docker-compose.yml`, using `.env.example` as a reference. Add the values required by your local backend configuration.
+```bash
+# Linux/macOS
+cp .env.example .env
 
-Do not commit `.env` or secrets to GitHub. Keep `.env.example` limited to safe example values.
+# Windows
+copy .env.example .env
+```
 
-### 2. Start MongoDB and Redis
+Edit `.env` in the project root:
 
-Open PowerShell:
+```
+MONGODB_URL=mongodb://localhost:27017
+REDIS_URL=redis://localhost:6380/0
+```
 
-```powershell
-cd C:\newfolder\JobImportSystem
+> Never commit `.env` to version control.
+
+### 3. Start MongoDB and Redis
+
+```bash
 docker compose up -d
 docker compose ps
 ```
 
-MongoDB is exposed on host port `27017`. Redis is exposed on host port `6380` and maps to container port `6379`.
+- MongoDB → `localhost:27017`
+- Redis → `localhost:6380` (maps to container port 6379)
 
-### 3. Start the FastAPI backend
+### 4. Set up the Python virtual environment
 
-Open a separate PowerShell terminal:
-
-```powershell
-cd C:\newfolder\JobImportSystem\backend
-.\.venv\Scripts\Activate.ps1
-python -m uvicorn app.main:app --reload
-```
-
-If you have not created the virtual environment yet:
-
-```powershell
+```bash
+cd backend
 python -m venv .venv
+
+# Windows
 .\.venv\Scripts\Activate.ps1
+
+# Linux/macOS
+source .venv/bin/activate
+
 pip install -r requirements.txt
 ```
 
-Open Swagger documentation:
+### 5. Start the FastAPI backend
 
-http://127.0.0.1:8000/docs
+```bash
+# From backend/ with venv activated
+python -m uvicorn app.main:app --reload
+```
 
-### 4. Start the Celery worker
+- API: http://127.0.0.1:8000
+- Swagger UI: http://127.0.0.1:8000/docs
 
-Open another PowerShell terminal:
+### 6. Start the Celery worker
 
-```powershell
-cd C:\newfolder\JobImportSystem\backend
-.\.venv\Scripts\Activate.ps1
+Open a new terminal, activate the venv, then:
+
+```bash
 celery -A app.celery_app:celery_app worker --loglevel=info --pool=solo
 ```
 
-Wait until the worker reports that it is ready.
+> `--pool=solo` is required on Windows because the default prefork pool is not supported.
 
-### 5. Start Celery Beat
+### 7. Start Celery Beat (scheduled imports)
 
-Open another PowerShell terminal:
+Open another new terminal, activate the venv, then:
 
-```powershell
-cd C:\newfolder\JobImportSystem\backend
-.\.venv\Scripts\Activate.ps1
+```bash
 celery -A app.celery_app:celery_app beat --loglevel=info
 ```
 
-### 6. Start the frontend
+Beat triggers an import at the top of every hour automatically.
 
-Open another PowerShell terminal:
+### 8. Start the frontend
 
-```powershell
-cd C:\newfolder\JobImportSystem\frontend
+```bash
+cd frontend
 npm install
 npm run dev
 ```
 
-Open the dashboard:
+Dashboard: http://localhost:3000
 
-http://localhost:3000
+### 9. Verify the setup
 
-## Frontend pages
+1. Open http://127.0.0.1:8000/docs — Swagger UI loads.
+2. Open http://localhost:3000 — Dashboard loads.
+3. In Swagger, call `POST /api/import-history/run` to trigger a manual import.
+4. Watch the Celery worker terminal for task execution logs.
+5. Refresh the dashboard to see import results.
 
-| Page | Purpose |
-|---|---|
-| Dashboard (`/`) | Summary metrics and recent import history |
-| All Jobs (`/jobs`) | Job listing, search, and client-side pagination |
-| Import History (`/import-history`) | Previous import runs and their results |
-| Failed Records (`/failed-records`) | Individual records that failed validation or processing |
+---
 
-The current All Jobs page uses client-side pagination. Backend pagination is not part of the current project scope.
+## Environment Variables
 
-## API endpoints
-
-Use Swagger at http://127.0.0.1:8000/docs to inspect the live API definitions and schemas.
-
-| Method | Endpoint | Purpose |
+| Variable | Purpose | Example (local) |
 |---|---|---|
-| GET | `/api/jobs/` | Retrieve stored jobs |
-| GET | `/api/import-history/` | Retrieve import history and statistics |
-| POST | `/api/import-history/run` | Submit a background import |
-| GET | `/api/import-history/status/{task_id}` | Check a Celery task's status/result |
-| GET | `/api/import-history/errors` | Retrieve failed-record information |
+| `MONGODB_URL` | MongoDB connection string | `mongodb://localhost:27017` |
+| `REDIS_URL` | Redis connection string (broker + result backend) | `redis://localhost:6380/0` |
 
-### Trigger a manual import
+In production, `REDIS_URL` starts with `rediss://` (TLS). The application detects this automatically and enables TLS certificate verification.
 
-1. Open Swagger: http://127.0.0.1:8000/docs.
-2. Find `POST /api/import-history/run`.
-3. Select **Try it out**, then **Execute**.
-4. The API responds with a task ID and submission status.
-5. Check the Celery worker logs for task execution.
-6. Refresh the import history endpoint or dashboard to see the final result.
+The frontend API base URL is hardcoded in `frontend/app/lib/config.ts` and must be updated to point to the deployed backend URL before deploying the frontend.
 
-A successful submission response means the task was queued; the final outcome is shown after the worker processes it.
+---
 
-## MongoDB collections
+## API Documentation
 
-| Collection | Contents |
-|---|---|
-| `jobs` | Imported job listings |
-| `import_logs` | Import start/end times, status, counts, and error summary |
-| `import_errors` | Individual failed records and associated error details |
+Interactive Swagger UI is available at `/docs` when the backend is running.
 
-Jobs are matched using `external_id`. A new ID creates a new record; an existing ID updates the stored record.
+### Endpoints
 
-## Testing and verification
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/` | Health check — confirms the API is running |
+| `GET` | `/api/health` | Structured health check response |
+| `GET` | `/api/jobs/` | List all imported jobs |
+| `GET` | `/api/jobs/{external_id}` | Get a single job by its external ID |
+| `GET` | `/api/import-history/` | List the last 50 import runs (newest first) |
+| `POST` | `/api/import-history/run` | Trigger a background import job |
+| `GET` | `/api/import-history/status/{task_id}` | Poll Celery task status by task ID |
+| `GET` | `/api/import-history/errors` | List the last 100 failed records |
 
-The project has been checked through:
+### Example responses
 
-- **Backend automated tests:** 8 tests passed.
-- **Frontend lint:** passed.
-- **Frontend production build:** passed.
-- **Manual workflow:** Docker services, FastAPI, Celery worker, Celery Beat, frontend, and a live import were run and checked.
-- **Error handling:** invalid feed and invalid job data scenarios were tested and then restored.
-
-One verified live import returned:
-
-| Fetched | Imported | New | Updated | Failed | Status |
-|---:|---:|---:|---:|---:|---|
-| 759 | 759 | 0 | 759 | 0 | completed |
-
-The counts can change as the external feeds change. Zero new jobs and 759 updated jobs was expected for that run because those records were already in the database.
-
-## Useful commands
-
-Run Docker commands from the project root:
-
-```powershell
-docker compose up -d
-docker compose ps
-docker compose down
+**GET /api/jobs/**
+```json
+{
+  "total": 142,
+  "jobs": [
+    {
+      "external_id": "12345",
+      "title": "Python Developer",
+      "company": "Acme Corp",
+      "category": "data-science",
+      "location": "Remote",
+      "description": "...",
+      "job_url": "https://jobicy.com/jobs/12345",
+      "source": "jobicy",
+      "created_at": "2025-01-01T10:00:00Z",
+      "updated_at": "2025-01-01T10:00:00Z"
+    }
+  ]
+}
 ```
 
-Run backend commands from the `backend` folder with the virtual environment activated:
+**POST /api/import-history/run**
+```json
+{
+  "message": "Job import task submitted successfully",
+  "task_id": "abc123-...",
+  "task_status": "submitted"
+}
+```
 
-```powershell
-python -m uvicorn app.main:app --reload
-celery -A app.celery_app:celery_app worker --loglevel=info --pool=solo
-celery -A app.celery_app:celery_app beat --loglevel=info
+**GET /api/import-history/status/{task_id}**
+```json
+{
+  "task_id": "abc123-...",
+  "task_status": "SUCCESS",
+  "task_result": {
+    "total_fetched": 50,
+    "total_imported": 48,
+    "new_jobs": 10,
+    "updated_jobs": 38,
+    "failed_jobs": 2,
+    "status": "completed_with_errors"
+  }
+}
+```
+
+---
+
+## Running Tests
+
+### Backend (pytest)
+
+```bash
+cd backend
+# Activate venv first
 pytest
 ```
 
-Run frontend commands from the `frontend` folder:
+8 automated tests cover:
 
-```powershell
-npm run dev
+- `tests/test_xml_parser.py` — XML field extraction, duplicate removal, invalid XML handling, HTTP request errors (4 tests)
+- `tests/test_import_processor.py` — new job counting, updated job counting, failed job counting, feed error handling (4 tests)
+
+All tests use `monkeypatch` to mock external dependencies (HTTP calls, MongoDB). No live database or network connection is required.
+
+### Manual smoke test scripts
+
+These are standalone scripts, not part of the pytest suite:
+
+```bash
+# Test failed-record DB write (requires live MongoDB)
+python test_failed_record_db.py
+
+# Inspect the live Jobicy RSS feed
+python test_jobicy.py
+```
+
+### Frontend lint and build check
+
+```bash
+cd frontend
 npm run lint
 npm run build
 ```
 
-## Scope and possible future improvements
+---
 
-This project is a focused portfolio exercise, not a hardened commercial production system. The core import workflow and dashboard are implemented. Further work such as authentication, advanced monitoring, or backend pagination can be considered separately.
+## Cloud Deployment
 
-## License
+The production environment uses:
 
-No license has been added yet. Add a `LICENSE` file if you intend to distribute the project as open source.
+| Component | Service |
+|---|---|
+| Frontend | Vercel |
+| Backend API | Render |
+| Database | MongoDB Atlas |
+| Message broker | Upstash Redis (TLS, `rediss://`) |
+| Celery worker + Beat | AWS EC2 (Ubuntu) |
+
+See [docs/architecture.md](docs/architecture.md) for the full cloud architecture diagram and detailed setup steps. The complete step-by-step deployment guide is also in `deploy.txt`.
+
+### Summary of cloud setup steps
+
+1. Create a MongoDB Atlas cluster and copy the connection string.
+2. Create an Upstash Redis database and copy the TLS URL (`rediss://...`).
+3. Deploy the backend to Render:
+   - Root directory: `backend`
+   - Build command: `pip install -r requirements.txt`
+   - Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+   - Set `MONGODB_URL` and `REDIS_URL` environment variables.
+4. Update `frontend/app/lib/config.ts` with the Render backend URL.
+5. Deploy the frontend to Vercel with root directory set to `frontend`.
+6. Launch an Ubuntu EC2 instance, clone the repo, install dependencies, and run the Celery worker and Beat with `nohup` or a systemd service.
+
+---
+
+## Live Deployment
+
+- **Frontend dashboard:** https://jobimportsystem-pi.vercel.app
+- **Backend API:** https://jobimportsystem-g9j6.onrender.com
+- **API documentation (Swagger):** https://jobimportsystem-g9j6.onrender.com/docs
+
+---
+
+## Frontend Pages
+
+| Route | Description |
+|---|---|
+| `/` | Dashboard — summary metrics and the 5 most recent import runs |
+| `/jobs` | All Jobs — searchable, paginated table and card views |
+| `/import-history` | Import History — timeline of all import runs with breakdown bars |
+| `/failed-records` | Failed Records — individual records that failed validation or processing |
+
+---
+
+## Quick Reference Commands
+
+```bash
+# Docker (project root)
+docker compose up -d
+docker compose ps
+docker compose down
+
+# Backend (backend/ with venv activated)
+python -m uvicorn app.main:app --reload
+celery -A app.celery_app:celery_app worker --loglevel=info --pool=solo
+celery -A app.celery_app:celery_app beat --loglevel=info
+pytest
+
+# Frontend (frontend/)
+npm install
+npm run dev
+npm run build
+npm run lint
+```
+
+---
+
+## Troubleshooting
+
+**MongoDB connection refused**
+- Confirm Docker Desktop is running: `docker compose ps`
+- Restart containers: `docker compose down && docker compose up -d`
+- Verify `MONGODB_URL` in `.env` matches the Docker port (`27017`).
+
+**Redis connection refused**
+- Same as above — check `docker compose ps` and verify `REDIS_URL` uses port `6380`.
+
+**Celery worker not receiving tasks**
+- Ensure the worker is started from the `backend/` directory with the venv activated.
+- On Windows, always use `--pool=solo`.
+- Confirm Redis is reachable: the worker startup log shows the broker URL.
+
+**Celery Beat not triggering imports**
+- Beat must run as a separate process from the worker.
+- Check that the task name in `beat_schedule` (`tasks.import_jobs`) matches the `@celery_app.task(name=...)` decorator in `import_tasks.py`.
+
+**Frontend shows "Request failed" errors**
+- Confirm the backend is running and accessible.
+- Check that `frontend/app/lib/config.ts` points to the correct API URL.
+- In production, verify the Render backend URL is correct and the service is not sleeping (free tier spins down after inactivity).
+
+**CORS errors in the browser**
+- The allowed origins in `backend/app/main.py` must include the exact frontend URL (including protocol and domain, no trailing slash).
+
+**`pytest` import errors**
+- Run `pytest` from the `backend/` directory, not the project root.
+- Ensure the venv is activated before running tests.
